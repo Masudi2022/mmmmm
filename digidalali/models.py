@@ -31,7 +31,6 @@ class BookingStatus(models.TextChoices):
     PENDING = "Pending", _("Pending")
     CONFIRMED = "Confirmed", _("Confirmed")
     CANCELLED = "Cancelled", _("Cancelled")
-    COMPLETED = "Completed", _("Completed")
 
 
 class BookingTypeChoices(models.TextChoices):
@@ -75,7 +74,7 @@ class User(AbstractUser):
     username = None  # Remove username
     email = models.EmailField( unique=True)
     phone_number = models.CharField( max_length=20, blank=True)
-    nida = models.CharField(max_length=20, blank=True, unique=True)
+    nida = models.CharField(max_length=20, blank=True, unique=True, null=True)
     role = models.CharField(max_length=20, choices=UserRoles.choices, default=UserRoles.BUYER)
     is_verified = models.BooleanField(default=False)  # Admin approval
 
@@ -116,6 +115,7 @@ class ListingImage(models.Model):
     """Model representing a listing image."""
 
     listing = models.ForeignKey(Listing, on_delete=models.CASCADE, related_name="images")
+    is_cover = models.BooleanField(default=False)
     image = models.ImageField(upload_to="listing_images/")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

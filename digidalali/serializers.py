@@ -79,6 +79,11 @@ class ListingSerializer(serializers.ModelSerializer):
         default=serializers.CurrentUserDefault()
     )
     owner_fullname = serializers.SerializerMethodField()
+
+    owner_id = serializers.SerializerMethodField()
+
+    def get_owner_id(self, obj):
+        return obj.owner.id
     
     def get_owner_fullname(self, obj):
         """Return full name of owner"""
@@ -87,7 +92,7 @@ class ListingSerializer(serializers.ModelSerializer):
     class Meta:
         model = Listing
         fields = [
-            'id', 'owner', 'owner_fullname', 'title', 'description', 'category',
+            'id', 'owner', 'owner_fullname', 'owner_id', 'title', 'description', 'category',
             'price', 'location', 'availability_status', 
             'created_at', 'updated_at', 'images'
         ]
@@ -154,12 +159,16 @@ class BookingSerializer(serializers.ModelSerializer):
 
     buyer_fullname = serializers.SerializerMethodField()
     listing_title = serializers.SerializerMethodField()
+    listing_owner = serializers.SerializerMethodField()
 
     def get_buyer_fullname(self, obj):
         return f"{obj.buyer.first_name} {obj.buyer.last_name}"
 
     def get_listing_title(self, obj):
         return f"{obj.listing.title} ({obj.listing.category})"
+    
+    def get_listing_owner(self, obj):
+        return obj.listing.owner.id
 
     class Meta:
         model = Booking
@@ -167,6 +176,7 @@ class BookingSerializer(serializers.ModelSerializer):
             "id",
             "listing",
             'listing_title',
+            'listing_owner',
             "buyer",
             'buyer_fullname',
             "status",
@@ -223,57 +233,30 @@ class BookingSerializer(serializers.ModelSerializer):
 
 # list message serializer
 class MessageSerializer(serializers.ModelSerializer):
-    """Serializer for reading messages (conversation)."""
-
     sender = UserSerializer(read_only=True)
     receiver = UserSerializer(read_only=True)
 
     class Meta:
         model = Message
-        fields = [
-            "id",
-            "sender",
-            "receiver",
-            "listing",
-            "booking",
-            "message_text",
-            "sent_at",
-            "is_read",
-        ]
+        fields = ["id", "sender", "receiver", "listing", "booking", "message_text", "sent_at", "is_read"]
 
-
-
-# create message serializer
 class MessageCreateSerializer(serializers.ModelSerializer):
-    """Serializer for creating new messages."""
+    sender = UserSerializer(read_only=True)
+    receiver = serializers.PrimaryKeyRelatedField(queryset=User.objects.all())
+    listing = serializers.PrimaryKeyRelatedField(queryset=Listing.objects.all(), required=False)
+    booking = serializers.PrimaryKeyRelatedField(queryset=Booking.objects.all(), required=False)
 
     class Meta:
         model = Message
-        fields = [
-            "receiver",
-            "listing",
-            "booking",
-            "message_text",
-        ]
+        fields = ["id", "sender", "receiver", "listing", "booking", "message_text", "sent_at", "is_read"]
+
+    def validate(self, data):
+        if not (data.get("listing") or data.get("booking")):
+            raise serializers.ValidationError("Either listing or booking must be provided.")
+        if data.get("receiver") == self.context["request"].user:
+            raise serializers.ValidationError("You cannot send a message to yourself.")
+        return data
 
     def create(self, validated_data):
-        """Automatically set the sender from request.user"""
-        request = self.context.get("request")
-        if request and hasattr(request, "user"):
-            validated_data["sender"] = request.user
+        validated_data["sender"] = self.context["request"].user
         return super().create(validated_data)
-
-    def validate(self, attrs):
-        """Custom validation rules"""
-        sender = self.context["request"].user
-        receiver = attrs.get("receiver")
-
-        # Prevent sending messages to self
-        if receiver == sender:
-            raise serializers.ValidationError("You cannot send a message to yourself.")
-
-        # Ensure either listing OR booking is provided (optional)
-        if not attrs.get("listing") and not attrs.get("booking"):
-            raise serializers.ValidationError("Message must be linked to a listing or a booking.")
-
-        return attrs
